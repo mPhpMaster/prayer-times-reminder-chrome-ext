@@ -14,6 +14,29 @@ npx @tauri-apps/cli dev      # sync-core runs via beforeDevCommand
 npx @tauri-apps/cli build    # NSIS installer (<10 MB target)
 ```
 
+### macOS (.dmg)
+
+Built in CI only (`.github/workflows/macos.yml`, macOS runner): run the
+**macOS** workflow (or push a change under `targets/desktop/`) and download the
+`macos-dmg` artifact — one universal app for Apple Silicon and Intel. It is
+ad-hoc signed and not notarized, so on first launch: right-click the app >
+Open (or System Settings > Privacy & Security > Open Anyway). It lives in the
+menu bar (no Dock icon). On a Mac with Rust + Node installed it builds locally
+the same way:
+
+```
+cd targets/desktop/src-tauri
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+npx @tauri-apps/cli build --target universal-apple-darwin --bundles app,dmg
+```
+
+What the Mac build does not have yet (Windows-only native code): muting other
+apps' audio during the lock, disabling the camera, and blocking the keyboard /
+mouse during a strict lock (Cmd+Tab can leave the lock windows). Prayer times,
+the adhan, the full-screen lock windows, dhikr cards, the game and Ctrl+Option+U
+emergency unlock all work. To publish a Mac update to installed copies, attach
+the `.dmg` to the `desktop-v<version>` release; the Mac app picks the `.dmg`.
+
 ### Microsoft Store package (MSIX)
 
 The Store takes an MSIX built from the release exe plus `msix/layout/`

@@ -1,0 +1,82 @@
+# macOS desktop app (targets/desktop, Tauri 2).
+#
+# Free: GitHub-hosted macOS runners cost nothing on a public repo. Builds one
+# universal (Apple Silicon + Intel) app, ad-hoc signed (no Apple Developer
+# account), and uploads it as the "macos-dmg" artifact:
+#   PrayerTimesReminder-macos-<ver>-universal.dmg
+# The app is not notarized, so the first launch needs right-click > Open (or
+# System Settings > Privacy & Security > Open Anyway).
+name: macOS
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "targets/desktop/**"
+      - "core/**"
+      - "tools/sync-core.mjs"
+      - ".github/workflows/macos.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Universal .dmg (ad-hoc signed)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Rust (both Mac architectures)
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          rustc --version
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            targets/desktop/src-tauri/target
+          key: macos-cargo-${{ hashFiles('targets/desktop/src-tauri/Cargo.lock') }}
+          restore-keys: macos-cargo-
+
+      - name: Version
+        id: ver
+        run: |
+          v=$(node -p "require('./targets/desktop/src-tauri/tauri.conf.json').version")
+          echo "name=$v" >> "$GITHUB_OUTPUT"
+          echo "Version $v"
+
+      - name: Build (app + dmg)
+        working-directory: targets/desktop/src-tauri
+        env:
+          APPLE_SIGNING_IDENTITY: "-"
+        run: npx --yes @tauri-apps/cli@2 build --target universal-apple-darwin --bundles app,dmg
+
+      - name: Check + rename
+        run: |
+          out=targets/desktop/src-tauri/target/universal-apple-darwin/release/bundle
+          ls -R "$out" | head -40
+          app=$(ls -d "$out"/macos/*.app | head -1)
+          lipo -info "$app/Contents/MacOS/"*
+          codesign -dv "$app" 2>&1 | head -5
+          dmg=$(ls "$out"/dmg/*.dmg | head -1)
+          mkdir -p "$RUNNER_TEMP/out"
+          cp "$dmg" "$RUNNER_TEMP/out/PrayerTimesReminder-macos-${{ steps.ver.outputs.name }}-universal.dmg"
+          ls -la "$RUNNER_TEMP/out"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: macos-dmg
+          path: ${{ runner.temp }}/out/*.dmg
+          if-no-files-found: error

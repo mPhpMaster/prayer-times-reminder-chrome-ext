@@ -48,6 +48,10 @@
     ],
     "windows": {
       "webviewInstallMode": { "type": "embedBootstrapper" }
+    },
+    "macOS": {
+      "minimumSystemVersion": "10.15",
+      "signingIdentity": "-"
     }
   }
 }

@@ -245,6 +245,7 @@ fn start_lock(
     // default true); off → leave audio untouched. The mute spares our process
     // tree (audio::set_mute), so the sound plays even in silent mode — no timing
     // hack needed. Every other app is muted immediately.
+    #[cfg_attr(not(windows), allow(unused_variables))]
     let silent = config.get("silent").and_then(|v| v.as_bool()).unwrap_or(true);
     #[cfg(windows)]
     if silent {
@@ -368,7 +369,24 @@ fn show_dhikr(
 }
 
 // Anchor the popup to the bottom-right of the primary monitor, just above the
-// taskbar/clock — like a tray flyout.
+// taskbar/clock — like a tray flyout. On macOS the tray lives in the menu bar,
+// so the popup drops down from the top-right instead.
+#[cfg(target_os = "macos")]
+fn position_popup(win: &tauri::WebviewWindow) {
+    if let Ok(Some(m)) = win.primary_monitor() {
+        let scale = m.scale_factor();
+        let size = m.size();
+        let pos = m.position();
+        let w = (POPUP_W * scale) as i32;
+        let margin = (12.0 * scale) as i32;
+        let menubar = (32.0 * scale) as i32;
+        let x = pos.x + size.width as i32 - w - margin;
+        let y = pos.y + menubar;
+        let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
 fn position_popup(win: &tauri::WebviewWindow) {
     if let Ok(Some(m)) = win.primary_monitor() {
         let scale = m.scale_factor();
@@ -543,6 +561,23 @@ fn chrome_extension_installed() -> bool {
         roots.push(roaming.join("Opera Software/Opera Stable"));
         roots.push(roaming.join("Opera Software/Opera GX Stable"));
     }
+    // macOS keeps browser profiles under ~/Library/Application Support.
+    #[cfg(target_os = "macos")]
+    if let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) {
+        let support = home.join("Library/Application Support");
+        for rel in [
+            "Google/Chrome",
+            "Google/Chrome Beta",
+            "Microsoft Edge",
+            "BraveSoftware/Brave-Browser",
+            "Chromium",
+            "Vivaldi",
+            "com.operasoftware.Opera",
+            "com.operasoftware.OperaGX",
+        ] {
+            roots.push(support.join(rel));
+        }
+    }
     roots.iter().any(|r| profile_has_ext(r))
 }
 
@@ -583,6 +618,8 @@ fn open_chrome_store() -> Result<(), String> {
         .args(["/C", "start", "", CHROME_STORE_URL])
         .spawn()
         .map_err(|e| e.to_string())?;
+    #[cfg(not(windows))]
+    google_auth::open_browser(CHROME_STORE_URL)?;
     Ok(())
 }
 
@@ -692,6 +729,11 @@ fn main() {
             log_js
         ])
         .setup(|app| {
+            // macOS: a menu-bar app — no Dock icon, no app menu (like the
+            // Windows build, which lives in the tray with skipTaskbar).
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+
             // Let the input-block keyboard hook clear the lock on Ctrl+Alt+U
             // (while input is blocked, the global-shortcut plugin can't fire).
             #[cfg(windows)]

@@ -9,7 +9,9 @@
 //     about versions from GitHub Releases in scheduler.js) opens the new
 //     installer's download link.
 
+#[cfg(windows)]
 use tauri::Manager;
+#[cfg(windows)]
 use tauri_winrt_notification::Toast;
 
 // <Application Id> in msix/layout/AppxManifest.xml.
@@ -20,6 +22,7 @@ const MSIX_APPLICATION_ID: &str = "PrayerTimesReminder";
 // own package identity; an installed setup.exe/MSI build uses the bundle
 // identifier (what tauri-plugin-notification uses); a dev build from
 // target\debug|release isn't registered, so it borrows PowerShell's.
+#[cfg(windows)]
 fn toast_app_id(identifier: &str) -> String {
     #[cfg(windows)]
     {
@@ -71,6 +74,7 @@ fn store_update_version_blocking() -> Option<String> {
 
 /// Shows the "new version" toast. With `url` (a GitHub release installer), a
 /// click opens it in the browser; without, a click installs the Store update.
+#[cfg(windows)]
 #[tauri::command]
 pub fn notify_update(
     app: tauri::AppHandle,
@@ -96,8 +100,32 @@ pub fn notify_update(
         .map_err(|e| e.to_string())
 }
 
+// macOS / Linux: a plain system notification (no click handler there), and
+// the new build's download page opens in the browser right away.
+#[cfg(not(windows))]
+#[tauri::command]
+pub fn notify_update(
+    app: tauri::AppHandle,
+    title: String,
+    body: String,
+    url: Option<String>,
+) -> Result<(), String> {
+    use tauri_plugin_notification::NotificationExt;
+    app.notification()
+        .builder()
+        .title(&title)
+        .body(&body)
+        .show()
+        .map_err(|e| e.to_string())?;
+    if let Some(u) = url {
+        let _ = crate::google_auth::open_browser(&u);
+    }
+    Ok(())
+}
+
 /// A parent's family alert ("the children didn't finish the Asr adhkar"); a
 /// click opens the game window (its Family screen is one tap away).
+#[cfg(windows)]
 #[tauri::command]
 pub fn notify_family(app: tauri::AppHandle, title: String, body: String) -> Result<(), String> {
     let app_id = toast_app_id(&app.config().identifier);
@@ -116,8 +144,21 @@ pub fn notify_family(app: tauri::AppHandle, title: String, body: String) -> Resu
         .map_err(|e| e.to_string())
 }
 
+#[cfg(not(windows))]
+#[tauri::command]
+pub fn notify_family(app: tauri::AppHandle, title: String, body: String) -> Result<(), String> {
+    use tauri_plugin_notification::NotificationExt;
+    app.notification()
+        .builder()
+        .title(&title)
+        .body(&body)
+        .show()
+        .map_err(|e| e.to_string())
+}
+
 // The Store shows its own download/install progress and restarts the app. A
 // desktop (Win32) app must hand StoreContext an owner window first.
+#[cfg(windows)]
 fn install_store_update(app: &tauri::AppHandle) {
     #[cfg(windows)]
     {
@@ -142,6 +183,4 @@ fn install_store_update(app: &tauri::AppHandle) {
             })();
         });
     }
-    #[cfg(not(windows))]
-    let _ = app;
 }
