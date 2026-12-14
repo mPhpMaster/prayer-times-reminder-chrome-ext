@@ -177,8 +177,16 @@ pub(crate) fn open_browser(url: &str) -> Result<(), String> {
         .args(["url.dll,FileProtocolHandler", url])
         .spawn()
         .map_err(|e| e.to_string())?;
-    #[cfg(not(windows))]
-    let _ = url;
+    #[cfg(target_os = "macos")]
+    std::process::Command::new("open")
+        .arg(url)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    #[cfg(all(unix, not(target_os = "macos")))]
+    std::process::Command::new("xdg-open")
+        .arg(url)
+        .spawn()
+        .map_err(|e| e.to_string())?;
     Ok(())
 }
 

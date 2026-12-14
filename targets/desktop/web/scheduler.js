@@ -151,7 +151,10 @@ async function latestGithubRelease(current) {
   }
   if (!best || !isNewerVersion(best.version, current)) return null;
   const assets = best.release.assets || [];
-  const installer = assets.find((a) => /-setup\.exe$/i.test(a.name)) || assets.find((a) => /\.msi$/i.test(a.name));
+  const isMac = /Mac/i.test(navigator.platform || navigator.userAgent);
+  const installer = isMac
+    ? assets.find((a) => /\.dmg$/i.test(a.name))
+    : assets.find((a) => /-setup\.exe$/i.test(a.name)) || assets.find((a) => /\.msi$/i.test(a.name));
   return { version: best.version, url: installer ? installer.browser_download_url : best.release.html_url };
 }
 
